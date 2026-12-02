@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="frame">
+  <insert id="register">INSERT INTO users(username,password_hash) VALUES(#{username},#{hash})</insert>
+  <select id="account" resultType="map">SELECT id,username,password_hash hash FROM users WHERE username=#{username}</select>
+  <select id="lockOwner" resultType="long">SELECT id FROM users WHERE id=#{owner} FOR UPDATE</select>
+  <select id="projects" resultType="map">SELECT p.id,p.name,p.description,count(a.id) total FROM projects p LEFT JOIN assets a ON a.project=p.id AND a.state='ready' WHERE p.owner=#{owner} GROUP BY p.id ORDER BY p.name,p.id</select>
+  <select id="tags" resultType="map">SELECT t.id,t.name,count(a.id) total FROM tags t LEFT JOIN asset_tags x ON x.tag=t.id LEFT JOIN assets a ON a.id=x.asset AND a.state='ready' WHERE t.owner=#{owner} GROUP BY t.id ORDER BY t.name,t.id</select>
+  <sql id="kind"><choose><when test="kind == 'projects'">projects</when><otherwise>tags</otherwise></choose></sql>
+  <select id="category" resultType="long">SELECT id FROM <include refid="kind"/> WHERE owner=#{owner} AND id=#{id}</select>
+  <insert id="addCategory" useGeneratedKeys="true" keyProperty="id">INSERT INTO <include refid="kind"/> (owner,name<if test="kind == 'projects'">,description</if>) VALUES (#{owner},#{name}<if test="kind == 'projects'">,#{description}</if>)</insert>
+  <update id="rename">UPDATE <include refid="kind"/> SET name=#{name}<if test="kind == 'projects'">,description=#{description}</if> WHERE owner=#{owner} AND id=#{id}</update>
+  <delete id="removeCategory">DELETE FROM <include refid="kind"/> WHERE owner=#{owner} AND id=#{id}</delete>
+  <select id="duplicate" resultType="long">SELECT id FROM assets WHERE owner=#{owner} AND digest=#{digest} AND state='ready'</select>
+  <insert id="addAsset" useGeneratedKeys="true" keyProperty="id">INSERT INTO assets(owner,title,description,project,parent,original_name,storage_key,digest,bytes,seconds,width,height,codec)
+    VALUES(#{owner},#{f.title},#{f.description},#{f.project},#{f.parent},#{name},#{key},#{digest},#{bytes},#{seconds},#{width},#{height},#{codec})</insert>
+  <update id="editAsset">UPDATE assets SET title=#{f.title},description=#{f.description},project=#{f.project},parent=#{f.parent} WHERE owner=#{owner} AND id=#{id} AND state='ready'</update>
+  <insert id="origin">INSERT INTO origins(asset,tool,model,prompt,negative_prompt,seed,generated_on,source_url,parameters)
+    VALUES(#{id},#{f.tool},#{f.model},#{f.prompt},#{f.negativePrompt},#{f.seed},#{f.generatedOn},#{f.sourceUrl},#{f.parameters})
+    ON DUPLICATE KEY UPDATE tool=VALUES(tool),model=VALUES(model),prompt=VALUES(prompt),negative_prompt=VALUES(negative_prompt),seed=VALUES(seed),generated_on=VALUES(generated_on),source_url=VALUES(source_url),parameters=VALUES(parameters)</insert>
+  <delete id="clearTags">DELETE FROM asset_tags WHERE asset=#{id}</delete>
+  <insert id="linkTag">INSERT INTO asset_tags(asset,tag) VALUES(#{id},#{tag})</insert>
+  <sql id="fields">a.id,a.title,a.description,a.project,a.parent,a.original_name AS originalName,a.bytes,a.seconds,a.width,a.height,a.codec,a.state,a.created_at AS createdAt,p.name AS projectName,o.tool,o.model</sql>
+  <sql id="joins"> FROM assets a LEFT JOIN projects p ON p.id=a.project LEFT JOIN origins o ON o.asset=a.id </sql>
+  <select id="detail" resultType="map">SELECT <include refid="fields"/>,o.prompt,o.negative_prompt AS negativePrompt,o.seed,o.generated_on AS generatedOn,o.source_url AS sourceUrl,o.parameters,a.digest
+    <include refid="joins"/> WHERE a.id=#{id} AND a.owner=#{owner}</select>
+  <select id="assetTags" resultType="map">SELECT t.id,t.name FROM tags t JOIN asset_tags x ON x.tag=t.id WHERE x.asset=#{id} AND t.owner=#{owner} ORDER BY t.name</select>
+  <select id="file" resultType="map">SELECT storage_key AS fileKey,original_name AS originalName,state,parent FROM assets WHERE owner=#{owner} AND id=#{id}</select>
+  <sql id="where">WHERE a.owner=#{owner} AND a.state='ready'
+    <if test="q != null and q != ''">AND (LOCATE(#{q},a.title)>0 OR LOCATE(#{q},a.description)>0 OR LOCATE(#{q},o.prompt)>0)</if>
+    <if test="project != null"><choose><when test="project == 0">AND a.project IS NULL</when><otherwise>AND a.project=#{project}</otherwise></choose></if>
+    <if test="tool != null and tool != ''">AND o.tool=#{tool}</if>
+    <if test="min != null">AND a.seconds &gt;= #{min}</if><if test="max != null">AND a.seconds &lt;= #{max}</if>
+    <foreach collection="tags" item="t">AND EXISTS(SELECT 1 FROM asset_tags x WHERE x.asset=a.id AND x.tag=#{t})</foreach>
+  </sql>
+  <select id="search" resultType="map">SELECT <include refid="fields"/> <include refid="joins"/> <include refid="where"/> ORDER BY <choose><when test="sort == 'title'">a.title ASC,a.id ASC</when><otherwise>a.created_at DESC,a.id DESC</otherwise></choose> LIMIT #{size} OFFSET #{offset}</select>
+  <select id="count" resultType="long">SELECT COUNT(*) <include refid="joins"/> <include refid="where"/></select>
+  <select id="stats" resultType="map">SELECT COUNT(*) total,COALESCE(SUM(bytes),0) bytes,COUNT(*)-COUNT(project) unfiled FROM assets WHERE owner=#{owner} AND state='ready'</select>
+  <select id="pending" resultType="map">SELECT id,title FROM assets WHERE owner=#{owner} AND state='deleting' ORDER BY id</select>
+  <update id="markDeleting">UPDATE assets SET state='deleting' WHERE owner=#{owner} AND id=#{id}</update>
+  <delete id="purge">DELETE FROM assets WHERE owner=#{owner} AND id=#{id} AND state='deleting'</delete>
+</mapper>
