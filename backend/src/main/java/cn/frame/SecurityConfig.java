@@ -51,7 +51,7 @@ class SecurityConfig {
             .addFilterBefore(requestHeader,BearerTokenAuthenticationFilter.class)
             .authorizeHttpRequests(a->a
                 .requestMatchers(HttpMethod.POST,"/api/auth/login","/api/auth/register","/api/auth/logout").permitAll()
-                .requestMatchers("/api/docs","/api/openapi/**","/swagger-ui/**","/error").permitAll()
+                .requestMatchers("/api/docs","/api/openapi/**","/api/swagger-ui/**","/swagger-ui/**","/error").permitAll()
                 .anyRequest().authenticated())
             .oauth2ResourceServer(o->o.bearerTokenResolver(req->{
                 String path=req.getServletPath();
