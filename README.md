@@ -104,3 +104,26 @@ powershell.exe -NoProfile -File studio/Start-Studio.ps1 -Config D:/FrameStudio/c
 ```
 
 视频、生成记录、手工导出的交接文件和账号凭据均保存在本机。备份工作台时一并保存数据库、媒体目录与导入记录。
+## 本地素材知识库
+
+在侧栏打开“知识库”，登录账号即可同步当前素材。每次提问前重新读取素材清单和详情，用摘要判断内容变化，更新新增或修改的片段，移除已删除素材的索引。“全部重建”会重新计算本账号的所有向量。点击回答下的素材标题可以播放视频，展开“检索片段”可核对原文。
+
+工作台按用户编号分别保存 SQLite 文件，使用 sqlite-vec 计算 512 维 BGE 中文向量的余弦相似度。对明确的英文模型名和文件编号优先匹配原文。每次至多返回三段素材，每段选择至多两个片段。Qwen 在本机逐条生成，程序绑定来源编号。生成不可用时展示原文。相似度表示检索相关性，回答中的具体细节以来源为准。检索依据是标题、标签、项目、说明、来源、模型、提示词、种子、日期和媒体参数。视频画面与对白目前不参与索引。
+
+### Windows 环境复现
+
+在已配置的工作台目录（config.json 的 state）内准备以下组件。以下 PowerShell 示例从项目根目录运行，按本机情况调整路径。使用 Python 3.13、Node 24 和 Windows x64。在工作台配置中把 python 字段设为 python.exe 的绝对路径。
+
+```powershell
+$state='D:/FrameStudio'
+python -m pip install --target "$state/python-libs" sqlite-vec==0.1.9 onnxruntime==1.32.0 tokenizers==0.23.3 numpy==2.5.5
+npm install --prefix "$state/llm" --omit=optional --ignore-scripts node-llama-cpp@3.22.4 @node-llama-cpp/win-x64@3.22.4
+New-Item -ItemType Directory -Force "$state/models"
+$repo='https://modelscope.cn/models'
+curl.exe -fL "$repo/Xenova/bge-small-zh-v1.5/resolve/master/tokenizer.json" -o "$state/models/tokenizer.json"
+curl.exe -fL "$repo/Xenova/bge-small-zh-v1.5/resolve/master/onnx/model_quantized.onnx" -o "$state/models/model_quantized.onnx"
+curl.exe -fL "$repo/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/master/qwen2.5-0.5b-instruct-q4_k_m.gguf" -o "$state/models/qwen2.5-0.5b-instruct-q4_k_m.gguf"
+powershell.exe -NoProfile -File studio/Start-Studio.ps1 -Config "$state/config.json"
+```
+
+本地服务仅监听 127.0.0.1:18478，开发前端代理 /api/knowledge/。sync、rebuild、ask 均使用 POST，沿用帧库 Cookie 和写入请求头。ask 接收 JSON 字段 question（1～300 字），返回 answer、mode、sources 和索引统计。索引在打开知识库、手动同步或提问时更新。较大素材库同步耗时会随素材数增加。

@@ -2,13 +2,15 @@
 import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
 import { Aperture, Images, Folder, Tags, ChartColumn, LogOut, Plus, Search, SlidersHorizontal, Film, Play, Download, Copy, Pencil, Trash2, UserRound } from 'lucide-vue-next'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import Knowledge from './Knowledge.vue'
+import {BookOpen} from 'lucide-vue-next'
 import Login from './Login.vue'
 import Editor from './Editor.vue'
 import Organizer from './Organizer.vue'
 import StudioPanel from './StudioPanel.vue'
 import Handoff from './Handoff.vue'
 import { api, mediaUrl, duration, bytes } from './api'
-const nav=[{id:'library',name:'素材库',icon:Images},{id:'projects',name:'项目',icon:Folder},{id:'tags',name:'标签',icon:Tags},{id:'stats',name:'统计',icon:ChartColumn}]
+const nav=[{id:'library',name:'素材库',icon:Images},{id:'projects',name:'项目',icon:Folder},{id:'tags',name:'标签',icon:Tags},{id:'stats',name:'统计',icon:ChartColumn},{id:'knowledge',name:'知识库',icon:BookOpen}]
 const user=ref(null), expired=ref(false), starting=ref(true), view=ref('library'), loading=ref(false), error=ref('')
 const catalog=reactive({projects:[],tags:[]}), stats=ref({total:0,bytes:0,projects:[],pending:[],unfiled:0})
 const items=ref([]), total=ref(0), page=ref(1), size=ref(12), sort=ref('newest'), advanced=ref(false)
@@ -112,7 +114,7 @@ async function copy(value){try{await navigator.clipboard.writeText(value);ElMess
         <div class="account"><UserRound :size="16"/><span>{{user.username}}</span><button class="icon" aria-label="退出登录" @click="logout"><LogOut/></button></div>
       </aside>
       <main class="content">
-        <header class="page-head"><div><div class="crumb">我的工作区 <span>/</span> {{title}}</div><h1>{{view==='library'?'视频素材库':view==='stats'?'素材统计':title+'管理'}}</h1></div>
+        <header class="page-head"><div><div class="crumb">我的工作区 <span>/</span> {{title}}</div><h1>{{view==='library'?'视频素材库':view==='stats'?'素材统计':view==='knowledge'?'素材知识库':title+'管理'}}</h1></div>
           <button v-if="view==='library'" class="primary" @click="openEditor()"><Plus :size="17"/>导入素材</button>
         </header>
         <section v-if="view==='library'">
@@ -138,6 +140,7 @@ async function copy(value){try{await navigator.clipboard.writeText(value);ElMess
           </button></div>
           <el-pagination v-if="total>size" small background layout="prev, pager, next" :pager-count="5" :total="total" :page-size="size" v-model:current-page="page" @current-change="search(false)"/>
         </section>
+        <Knowledge v-else-if="view==='knowledge'" @detail="detail"/>
         <Organizer v-else-if="view==='projects'||view==='tags'" :key="view" :kind="view" :items="catalog[view]" @change="refresh" @filter="fromCategory"/>
         <section v-else class="stats"><div class="totals"><div>可用素材<strong>{{stats.total}} <small>段</small></strong></div><div>原文件占用<strong>{{bytes(stats.bytes)}}</strong></div></div><h2>项目分布</h2>
           <div class="bar-row" v-for="p in distribution" :key="p.id??0"><span>{{p.name}}</span><div><i :style="{width:(stats.total?p.total/stats.total*100:0)+'%'}"></i></div><b>{{p.total}}</b></div>

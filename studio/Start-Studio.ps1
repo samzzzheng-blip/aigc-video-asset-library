@@ -75,4 +75,10 @@ if (!(Has-Port $cfg.port)) {
     finally { Remove-Item Env:FRAME_STUDIO_PASSWORD }
     Wait-Port $cfg.port
 }
+if (!(Has-Port 18478) -and (Test-Path (Join-Path $cfg.state 'python-libs'))) {
+    $python = if ($cfg.python) { $cfg.python } else { 'python.exe' }
+    $module = Join-Path $PSScriptRoot '../knowledge/server.py'
+    Start-Helper $python @('-u',$module,$cfg.state) $cfg.state 'knowledge'
+    Wait-Port 18478
+}
 if (!$NoBrowser) { Start-Process $cfg.site }
