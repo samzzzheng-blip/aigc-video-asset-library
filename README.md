@@ -65,3 +65,42 @@ node demo/import.mjs
 ## AI 使用记录
 
 Codex 协助整理需求、实现前后端、制作程序化演示样片并执行联调。项目负责人确认选题已通过审核，指定优先看镜头画面、打开详情后再看提示词。测试使用真实 MySQL、FFmpeg 和 Chrome；样片的“提示词”记载画面设计意图。视频管理功能独立于外部模型服务。
+
+## Windows 创作工作台
+
+本机启动器会按需启动数据库、后端、前端和工作台服务。启动后登录配置中的专用账号，即可在素材库顶部查看“ComfyUI 自动入库”。展开可查看输出目录、扫描时间、最近处理的文件和失败原因。其他账号可继续使用原有素材库。
+
+- **打开与暂停。** 双击本机的“帧库工作台.cmd”。专用账号的页面每 6 秒发送一次请求，服务每 4 秒扫描一次。关闭全部工作台页面或退出账号后约 90 秒暂停扫描，重新打开时补扫。无需操作 Windows 登录启动项。
+- **自动入库。** 递归检查 ComfyUI 输出目录中不超过 200 MiB 的 MP4，文件和同名 JSON 连续稳定 8 秒后再读取。原视频保留在 ComfyUI 输出目录。按用户和 SHA-256 去重，已处理的来源记录写入本地 inbox.json。删除帧库中的素材后，同一份未改动的来源文件不会在下次扫描时重新导入。
+- **生成信息。** 可识别嵌入视频的 workflow、prompt、部分 comment 元数据与同名 JSON。支持直接写入提示词的 Seedance 节点和常见正负提示词连线。详情页可下载可用的工作流、执行图或任务记录。单份 JSON 最大 2 MiB。只有任务记录时，界面显示源文件实际提供的信息。
+- **送到 Premiere Pro。** 在素材详情底部生成并校验 MP4 工作副本，启动 PR 并在资源管理器定位副本。将选中文件拖入当前项目面板。后续剪辑时保留该文件，便于项目继续链接素材。
+- **提取音轨到 Audition。** 提取第一条音轨，转换为 48 kHz、24 位 PCM WAV，在 AU 中打开。每次交接都创建独立目录，无音轨时界面提示原因。
+
+### 配置与复现
+
+本机工作台使用 Node.js 24 和 Windows PowerShell，监听 127.0.0.1。使用独立于代码仓库的配置文件。已启动前后端时可用下列最小配置（根据实际路径修改），默认 Vite 代理会把 /api/studio/ 转发至 18477。需要启动器代管数据库和前后端时，另配置 runtime，字段见 studio/Start-Studio.ps1。
+
+```json
+{
+  "username": "creator",
+  "api": "http://127.0.0.1:8080/api",
+  "site": "http://127.0.0.1:5173/",
+  "port": 18477,
+  "state": "D:/FrameStudio",
+  "exports": "D:/FrameStudio/exports",
+  "output": "D:/ComfyUI/output",
+  "node": "D:/node/node.exe",
+  "ffprobe": "D:/ffmpeg/bin/ffprobe.exe",
+  "ffmpeg": "D:/ffmpeg/bin/ffmpeg.exe",
+  "premiere": "D:/pr/Adobe Premiere Pro 2025/Adobe Premiere Pro.exe",
+  "audition": "D:/au/Adobe Audition 2025/Adobe Audition.exe"
+}
+```
+
+在已创建的 state 目录保存 config.json。首次启动时用新账号名运行以下命令。启动器会生成随机密码，并使用当前 Windows 用户的 DPAPI 加密保存。日常启动去掉 -Initialize，查看本机登录信息时改用 -LoginInfo。
+
+```powershell
+powershell.exe -NoProfile -File studio/Start-Studio.ps1 -Config D:/FrameStudio/config.json -Initialize
+```
+
+视频、生成记录、手工导出的交接文件和账号凭据均保存在本机。备份工作台时一并保存数据库、媒体目录与导入记录。

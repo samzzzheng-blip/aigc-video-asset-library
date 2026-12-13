@@ -90,7 +90,13 @@ class LibraryService {
         var p=args("owner",owner,"id",id);
         Map<String,Object> row=db.one("detail",p);
         if(row==null || !"ready".equals(row.get("state"))) throw Problem.missing();
-        row.put("tags",db.rows("assetTags",p)); return row;
+        row.put("tags",db.rows("assetTags",p));
+        row.put("documents",db.rows("documentKinds",p)); return row;
+    }
+    @Transactional
+    public void saveDocument(long owner,long id,String kind,String body) {
+        db.lock(owner); file(owner,id,true);
+        db.write("saveDocument",args("owner",owner,"id",id,"kind",kind,"body",body));
     }
     record MediaFile(FileSystemResource resource,String name) {}
     @Transactional

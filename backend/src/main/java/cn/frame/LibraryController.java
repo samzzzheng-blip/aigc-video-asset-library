@@ -53,6 +53,21 @@ class LibraryController {
         try(var staged=media.stage(file)) { return Api.ok(Map.of("id",service.create(owner(jwt),metadata,staged))); }
     }
     @GetMapping("/assets/{id}") Api detail(@AuthenticationPrincipal Jwt jwt,@PathVariable long id) { return Api.ok(service.detail(owner(jwt),id)); }
+    @PutMapping("/assets/{id}/documents/{kind:workflow|prompt|task}")
+    Api document(@AuthenticationPrincipal Jwt jwt,@PathVariable long id,@PathVariable String kind,
+                 @RequestBody com.fasterxml.jackson.databind.JsonNode json) {
+        if(!json.isObject()) throw new Problem(400,"生成记录须为 JSON 对象");
+        String body=json.toString();
+        if(body.getBytes(StandardCharsets.UTF_8).length>2*1024*1024) throw new Problem(413,"单份生成记录超过 2 MiB");
+        service.saveDocument(owner(jwt),id,kind,body); return Api.ok(null);
+    }
+    @GetMapping("/assets/{id}/documents/{kind:workflow|prompt|task}")
+    ResponseEntity<String> downloadDocument(@AuthenticationPrincipal Jwt jwt,@PathVariable long id,@PathVariable String kind) {
+        String body=db.one("document",args("owner",owner(jwt),"id",id,"kind",kind));
+        if(body==null) throw Problem.missing();
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.APPLICATION_JSON)
+            .header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=\""+kind+"-"+id+".json\"").body(body);
+    }
     @PutMapping("/assets/{id}") Api edit(@AuthenticationPrincipal Jwt jwt,@PathVariable long id,@Valid @RequestBody AssetForm f) {
         service.edit(owner(jwt),id,f); return Api.ok(null);
     }

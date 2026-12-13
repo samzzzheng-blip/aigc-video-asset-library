@@ -5,12 +5,31 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import Login from './Login.vue'
 import Editor from './Editor.vue'
 import Organizer from './Organizer.vue'
+import StudioPanel from './StudioPanel.vue'
+import Handoff from './Handoff.vue'
 import { api, mediaUrl, duration, bytes } from './api'
 const nav=[{id:'library',name:'素材库',icon:Images},{id:'projects',name:'项目',icon:Folder},{id:'tags',name:'标签',icon:Tags},{id:'stats',name:'统计',icon:ChartColumn}]
 const user=ref(null), expired=ref(false), starting=ref(true), view=ref('library'), loading=ref(false), error=ref('')
 const catalog=reactive({projects:[],tags:[]}), stats=ref({total:0,bytes:0,projects:[],pending:[],unfiled:0})
 const items=ref([]), total=ref(0), page=ref(1), size=ref(12), sort=ref('newest'), advanced=ref(false)
 const coverErrors=reactive(new Set())
+const studio=ref(null),studioOffline=ref(false)
+let studioTimer
+async function checkStudio() {
+  const epoch=session
+  try{
+    const updated=await api('/studio/status')
+    if(epoch!==session || !user.value) return
+    const changed=studio.value && (updated.revision!==studio.value.revision || updated.total!==studio.value.total)
+    studio.value=updated;studioOffline.value=false
+    if(changed) await refresh()
+  }catch(e){
+    if(epoch===session) studioOffline.value=true
+    if(e.status===403 || e.status===401) return
+  }
+  if(epoch===session && user.value)
+    studioTimer=setTimeout(()=>checkStudio(),6000)
+}
 const defaults=()=>({q:'',project:null,tags:[],tool:'',min:'',max:''})
 const filter=reactive(defaults())
 const selected=ref(null), editing=ref(false), editAsset=ref(null), mediaError=ref(false)
@@ -19,6 +38,7 @@ const title=computed(()=>nav.find(n=>n.id===view.value)?.name)
 const activeFilters=computed(()=>filter.project!=null||filter.tags.length||filter.q||filter.tool||filter.min!==''||filter.max!=='')
 const distribution=computed(()=>[...stats.value.projects,{name:'未归档',total:stats.value.unfiled}])
 function resetLocal() {
+  clearTimeout(studioTimer);studio.value=null;studioOffline.value=false
   request++;detailVersion++;session++;selected.value=null;editing.value=false;editAsset.value=null
   items.value=[];total.value=0;catalog.projects=[];catalog.tags=[];error.value=''
   coverErrors.clear()
@@ -56,7 +76,7 @@ function fromCategory(id) {
 }
 async function login(account) {
   if(user.value?.id!==account.id) resetLocal()
-  user.value=account;expired.value=false;await refresh()
+  user.value=account;expired.value=false;await refresh();clearTimeout(studioTimer);checkStudio()
 }
 async function logout() {
   try {await api('/auth/logout','POST');resetLocal();user.value=null;expired.value=false}
@@ -67,7 +87,7 @@ onMounted(async()=>{
   window.addEventListener('frame-expired',expire)
   try{await login(await api('/auth/me'))}catch(e){if(e.status!==401)ElMessage.error(e.message)}finally{starting.value=false}
 })
-onUnmounted(()=>window.removeEventListener('frame-expired',expire))
+onUnmounted(()=>{clearTimeout(studioTimer);window.removeEventListener('frame-expired',expire)})
 async function detail(id) {
   const ticket=++detailVersion
   try{const data=await api('/assets/'+id);if(ticket===detailVersion){selected.value=data;mediaError.value=false}}
@@ -96,6 +116,7 @@ async function copy(value){try{await navigator.clipboard.writeText(value);ElMess
           <button v-if="view==='library'" class="primary" @click="openEditor()"><Plus :size="17"/>导入素材</button>
         </header>
         <section v-if="view==='library'">
+          <StudioPanel v-if="studio" :studio="studio" :offline="studioOffline" @detail="detail"/>
           <form class="toolbar" @submit.prevent="search()"><div class="searchbox"><Search :size="18"/><input v-model="filter.q" type="search" aria-label="搜索素材" placeholder="搜索标题、说明或提示词"><button type="submit" class="textbtn">搜索</button></div>
             <button type="button" class="secondary" :aria-expanded="advanced" @click="advanced=!advanced"><SlidersHorizontal :size="16"/>筛选</button>
           </form>
@@ -138,6 +159,8 @@ async function copy(value){try{await navigator.clipboard.writeText(value);ElMess
         <template v-for="[k,n] in [['tool','来源工具'],['model','模型'],['negativePrompt','负面提示词'],['seed','种子'],['generatedOn','生成日期'],['parameters','其他参数'],['sourceUrl','来源链接']]" :key="k"><dt>{{n}}</dt><dd>{{selected[k]||'待补充'}} <button v-if="k==='sourceUrl' && selected[k]" class="icon" aria-label="复制来源链接" @click="copy(selected[k])"><Copy/></button></dd></template>
         <dt>衍生自</dt><dd><button v-if="selected.parent" class="link" @click="detail(selected.parent)">打开来源素材 #{{selected.parent}}</button><template v-else>独立素材</template></dd></dl>
         <h2>归档信息</h2><dl><dt>所属项目</dt><dd>{{selected.projectName||'未归档'}}</dd><dt>标签</dt><dd>{{selected.tags.map(t=>t.name).join(' / ')||'无标签'}}</dd><dt>说明</dt><dd>{{selected.description||'待补充'}}</dd><dt>原文件名</dt><dd>{{selected.originalName}}</dd><dt>入库时间</dt><dd>{{new Date(selected.createdAt).toLocaleString('zh-CN')}}</dd></dl>
+        <section v-if="selected.documents?.length"><h2>ComfyUI 原始记录</h2><div class="actions wrap"><a v-for="d in selected.documents" :key="d.kind" class="secondary" :href="'/api/assets/'+selected.id+'/documents/'+d.kind" download>{{({workflow:'下载工作流 JSON',prompt:'下载执行图 JSON',task:'下载任务记录 JSON'})[d.kind]}}</a></div></section>
+        <Handoff v-if="studio" :key="selected.id" :id="selected.id"/>
       </article>
     </el-drawer>
   </template>

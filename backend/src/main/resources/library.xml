@@ -39,4 +39,7 @@
   <select id="pending" resultType="map">SELECT id,title FROM assets WHERE owner=#{owner} AND state='deleting' ORDER BY id</select>
   <update id="markDeleting">UPDATE assets SET state='deleting' WHERE owner=#{owner} AND id=#{id}</update>
   <delete id="purge">DELETE FROM assets WHERE owner=#{owner} AND id=#{id} AND state='deleting'</delete>
+  <select id="documentKinds" resultType="map">SELECT d.kind FROM asset_documents d JOIN assets a ON a.id=d.asset WHERE a.owner=#{owner} AND a.state='ready' AND a.id=#{id} ORDER BY d.kind</select>
+  <select id="document" resultType="string">SELECT d.body FROM asset_documents d JOIN assets a ON a.id=d.asset WHERE a.owner=#{owner} AND a.state='ready' AND a.id=#{id} AND d.kind=#{kind}</select>
+  <insert id="saveDocument">INSERT INTO asset_documents(asset,kind,body) VALUES(#{id},#{kind},#{body}) ON DUPLICATE KEY UPDATE body=VALUES(body)</insert>
 </mapper>
